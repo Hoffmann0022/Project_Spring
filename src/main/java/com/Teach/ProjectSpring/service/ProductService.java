@@ -1,77 +1,81 @@
 package com.Teach.ProjectSpring.service;
 
-import com.Teach.ProjectSpring.dto.ProductResponseDTO;
+import com.Teach.ProjectSpring.dto.request.ProductPatchDTO;
+import com.Teach.ProjectSpring.dto.request.ProductRequestDTO;
+import com.Teach.ProjectSpring.dto.response.ProductResponseDTO;
+import com.Teach.ProjectSpring.exception.NotFoundException;
 import com.Teach.ProjectSpring.model.Product;
+import com.Teach.ProjectSpring.repository.ProductRepository;
 import org.springframework.stereotype.Service;
 
-import java.util.ArrayList;
+import java.time.LocalDateTime;
 import java.util.List;
-import java.util.concurrent.atomic.AtomicLong;
-import java.util.stream.Collectors;
 
 @Service
 public class ProductService {
-    private List<Product> productList = new ArrayList<>();
-    private AtomicLong counterId = new AtomicLong(1);
+    private final ProductRepository productRepository;
+
+    public ProductService(ProductRepository productRepository) {
+        this.productRepository = productRepository;
+    }
 
     public List<ProductResponseDTO> read(){
-        return productList.stream()
-                .map(product -> new ProductResponseDTO(
-                        product.getId(),
-                        product.getName(),
-                        product.getPrice()))
-                .collect(Collectors.toList());
+        List<Product> list = this.productRepository.findAll();
+
+        list.forEach(System.out::println);
+
+        return list.stream().map(ProductResponseDTO::modelToDto).toList();
+    }
+
+    public List<ProductResponseDTO> filterByDate(
+            LocalDateTime startDate,
+            LocalDateTime endDate
+    ){
+        List<Product> list = this.productRepository.findByCreateDateBetween(startDate, endDate);
+
+        list.forEach(System.out::println);
+
+        return list.stream().map(ProductResponseDTO::modelToDto).toList();
     }
 
     public ProductResponseDTO searchId(Long id){
         Product product = search(id);
 
-        return new ProductResponseDTO(product.getId(), product.getName(), product.getPrice());
+        return ProductResponseDTO.modelToDto(product) ;
     }
 
-    public ProductResponseDTO create(ProductResponseDTO productResponseDTO){
-        Product product = new Product(
-                counterId.getAndDecrement(),
-                productResponseDTO.getName(),
-                productResponseDTO.getPrice()
-        );
+    public ProductResponseDTO create(ProductRequestDTO productRequestDTO){
+       Product product = this.productRepository.save(productRequestDTO.dtoToModel());
 
-        productList.add(product);
-
-        return new ProductResponseDTO(
-                product.getId(),
-                product.getName(),
-                product.getPrice()
-        );
+       return ProductResponseDTO.modelToDto(product);
     }
 
-    public ProductResponseDTO update(Long id, ProductResponseDTO productResponseDTO){
+    public Product update(Long id, ProductPatchDTO productPatchDTO){
         Product product = search(id);
 
-        if (productResponseDTO.getName() != null){
-            product.setName(productResponseDTO.getName());
+        if (productPatchDTO.name() != null){
+            product.setName(productPatchDTO.name() );
         }
 
-        if (productResponseDTO.getPrice() != null){
-            product.setPrice(productResponseDTO.getPrice());
+        if (productPatchDTO.price() != null){
+            product.setPrice(productPatchDTO.price());
         }
 
-        return new ProductResponseDTO(
-                product.getId(),
-                product.getName(),
-                product.getPrice()
-        );
+        return productRepository.save(product);
     }
 
     public void delete(Long id){
         Product product = search(id);
-        productList.remove(product);
+        productRepository.delete(product);
     }
 
     private Product search(Long id){
-        return productList.stream()
-                .filter(product -> product.getId().equals(id))
-                .findFirst()
-                .orElseThrow(() -> new RuntimeException("Produto não encontrado!"));
+
+        return this.productRepository
+                .findById(id)
+                .orElseThrow(() ->
+                        new NotFoundException(
+                                "Produto não encontrado"
+                        ));
     }
 }
